@@ -22,6 +22,7 @@ static NSUInteger singleShareCount;
 + (instancetype)systemImageNamed:(__unused NSString *)name { return nil; }
 @end
 @interface UIMenuElement : NSObject
+@property (nonatomic, strong) UIImage *image;
 @property (nonatomic, copy) NSString *title;
 @end
 @implementation UIMenuElement @end
@@ -62,6 +63,12 @@ static BOOL ApolloNativeActionMenuPerformAfterDismissal(__unused id context, dis
     if (!nativeMenuActive) return NO;
     nativePending = action;
     return YES;
+}
+static BOOL configured;
+static UIImage *uploaded;
+static BOOL ApolloSaveImageToImmich(UIImage *image) {
+    if (configured) uploaded = image;
+    return configured;
 }
 #import "FullscreenMenu.inc"
 
@@ -140,9 +147,17 @@ int main(void) {
         UIAction *remove = [UIAction actionWithTitle:@"Share" image:nil identifier:nil handler:^(__unused UIAction *a) {}];
         UIAction *removeLink = [UIAction actionWithTitle:@"Share Album Link" image:nil identifier:nil handler:^(__unused UIAction *a) {}];
         UIMenu *more = [UIMenu menuWithTitle:@"" children:@[remove, keep, [UIMenu menuWithTitle:@"" children:@[removeLink]]]];
-        UIMenu *filtered = ApolloFullScreenWithoutSharing(more);
+        UIMenu *filtered = ApolloFullScreenWithoutSharing(more, nil);
         Check([filtered.children isEqual:@[keep]], @"More removes both share actions and empty groups");
         Check(filtered.children.firstObject == keep, @"More preserves other native handlers");
+        configured = YES;
+        album.image = [UIImage new];
+        invoked = nil;
+        Select(share, 1); Drain();
+        Check(uploaded == album.image && !invoked, @"Immich saves the selected image without calling Photos");
+        uploaded = nil;
+        Select(ApolloFullScreenWithoutSharing(more, album.image), 0);
+        Check(uploaded == album.image, @"More routes Save Image to Immich");
     }
     printf("fullscreen_media_menu_tests: all %lu checks passed\n", (unsigned long)checks);
 }

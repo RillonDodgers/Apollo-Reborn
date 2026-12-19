@@ -20,6 +20,8 @@
 #import "ApolloState.h"
 #import "ApolloImageActions.h"
 #import "ApolloSaveAllMedia.h"
+#import "ApolloImmich.h"
+#import "ApolloToast.h"
 #import "Tweak.h"
 #import "UserDefaultConstants.h"
 #import "settings/ApolloSettingsRouter.h"
@@ -2252,7 +2254,22 @@ extern "C" void ApolloHiddenMediaAssignThumbnail(void *, NSInteger, const void *
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+- (void)apollo_uploadFiles:(NSArray<NSURL *> *)files toImmich:(ApolloImmich *)immich index:(NSUInteger)index {
+    [immich uploadFile:files[index] completion:^(NSString *error) {
+        if (!error && index + 1 < files.count) {
+            [self apollo_uploadFiles:files toImmich:immich index:index + 1];
+            return;
+        }
+        self.photoLibrarySavesInFlight--;
+        if (self.tearingDown) [self apollo_removeViewerStorageIfPossible];
+        if (error) ApolloShowToastWithStyle([NSString stringWithFormat:@"Saved %lu of %lu to Immich",
+            (unsigned long)index, (unsigned long)files.count], error, ApolloToastStyleError, nil);
+        else ApolloShowToast(@"Saved to Immich");
+    }];
+}
+
 - (void)apollo_saveImagesAtIndexes:(NSArray<NSNumber *> *)indexes {
+    ApolloImmich *immich = ApolloImmich.settings;
     __weak ApolloImageChestAlbumViewController *weakSelf = self;
     void (^performSave)(void) = ^{
         ApolloImageChestAlbumViewController *strongSelf = weakSelf;
@@ -2270,6 +2287,10 @@ extern "C" void ApolloHiddenMediaAssignThumbnail(void *, NSInteger, const void *
                 return;
             }
             owner.photoLibrarySavesInFlight++;
+            if (immich.configured) {
+                [owner apollo_uploadFiles:files toImmich:immich index:0];
+                return;
+            }
             [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
                 for (NSURL *fileURL in files) {
                     PHAssetCreationRequest *request = [PHAssetCreationRequest creationRequestForAsset];
@@ -2306,6 +2327,7 @@ extern "C" void ApolloHiddenMediaAssignThumbnail(void *, NSInteger, const void *
         }];
     };
 
+    if (immich.configured) { performSave(); return; }
     PHAuthorizationStatus status = [PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelAddOnly];
     if (status == PHAuthorizationStatusNotDetermined) {
         [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelAddOnly handler:^(PHAuthorizationStatus newStatus) {
@@ -2372,7 +2394,7 @@ extern "C" void ApolloHiddenMediaAssignThumbnail(void *, NSInteger, const void *
             [owner apollo_showToast:@"Nothing to share"];
             return;
         }
-        UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:@[fileURL] applicationActivities:nil];
+        UIActivityViewController *activity = ApolloImageShareSheet(@[fileURL]);
         UIPopoverPresentationController *popover = activity.popoverPresentationController;
         if (popover) {
             popover.sourceView = sourceView ?: owner.view;
@@ -2992,8 +3014,9 @@ static BOOL ApolloPresentOrResolveImageChestAlbumURL(NSURL *url, UIView *sourceV
         UIAction *save = ApolloInlineImageMenuAction(video ? @"Save Video" : @"Save Image", @"square.and.arrow.down", context, ^{
             ApolloInlineImageMenuContext *selection = weakContext;
             if (selection.URL && selection.presenter.viewIfLoaded.window) {
-                ApolloSaveAllMedia(@[[[ApolloSaveAllMediaItem alloc] initWithURL:selection.URL isVideo:video]],
-                                   selection.presenter);
+                ApolloSaveAllMediaItem *item = [[ApolloSaveAllMediaItem alloc] initWithURL:selection.URL isVideo:video];
+                if (video) ApolloSaveMediaToPhotos(item, selection.presenter);
+                else ApolloSaveAllMedia(@[item], selection.presenter);
             }
         });
         UIAction *share = ApolloInlineImageMenuAction(@"Share", @"square.and.arrow.up", context, ^{

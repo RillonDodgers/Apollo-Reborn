@@ -39,13 +39,17 @@ void ApolloGallerySaveVideoToPhotos(NSURL *progressiveURL,
                                     void (^_Nullable status)(NSString *text),
                                     void (^completion)(BOOL success, NSString *message));
 
+// An optional destination owns the finished file until it calls finish.
+// The exporter still owns cleanup, including intermediate audio/video tracks.
+typedef void (^ApolloGalleryVideoWriter)(NSURL *file, void (^finish)(BOOL, NSString *));
+
 // Batch-save variant: a v.redd.it source may be a progressive URL or its DASH
 // manifest URL. Requires a valid manifest and preserves its declared audio:
 // if audio resolution/download/mux fails, the item fails
 // instead of writing a silent fallback and counting it as fully saved. A valid
 // manifest with no audio is a supported silent clip. Other hosts use the same
 // self-contained-video path. Callback threading matches the entry point above.
-void ApolloGallerySaveVideoToPhotosStrict(NSURL *sourceURL,
+void ApolloGallerySaveVideoStrict(NSURL *sourceURL, ApolloGalleryVideoWriter _Nullable writer,
                                           void (^_Nullable status)(NSString *text),
                                           void (^completion)(BOOL success, NSString *message));
 

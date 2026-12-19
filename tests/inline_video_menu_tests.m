@@ -46,7 +46,7 @@
 @end
 static NSUInteger saves;
 static NSArray *savedItems;
-static void ApolloSaveAllMedia(NSArray *items, __unused UIViewController *presenter) { saves++;savedItems=items; }
+static void ApolloSaveMediaToPhotos(id item, __unused UIViewController *presenter) { saves++;savedItems=@[item]; }
 #define ApolloLog(...) ((void)0)
 static id ApolloSendObject(id object, SEL selector) { return [object isKindOfClass:NSDictionary.class] ? object[NSStringFromSelector(selector)] : nil; }
 #import "InlineVideo.inc"

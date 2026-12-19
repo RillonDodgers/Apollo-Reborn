@@ -49,7 +49,7 @@ static UIMenu *ApolloInlineVideoReplaceDownload(UIMenu *menu, ApolloInlineVideoA
                     ApolloInlineVideoActionContext *selection = weakContext;
                     if (selection.presenter.viewIfLoaded.window) {
                         ApolloLog(@"[MediaDownload] saving Reddit preview from inline menu");
-                        ApolloSaveAllMedia(@[selection.item], selection.presenter);
+                        ApolloSaveMediaToPhotos(selection.item, selection.presenter);
                     }
                 };
                 if (context.ended) dispatch_async(dispatch_get_main_queue(), ^{ (void)context; save(); });

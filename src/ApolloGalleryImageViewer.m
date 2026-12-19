@@ -6,6 +6,7 @@
 #import "ApolloCommon.h"
 #import "ApolloDeviceGeometry.h"
 #import "ApolloGalleryVideoExport.h"
+#import "ApolloSaveAllMedia.h"
 #import "ApolloGalleryMediaActions.h"
 #import "ApolloNativeActionMenus.h"
 
@@ -2554,6 +2555,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         return;
     }
 
+    if (ApolloSaveImageToImmich(data)) return;
     __weak typeof(self) weakSelf = self;
     void (^performSave)(void) = ^{
         [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
@@ -2633,8 +2635,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)apollo_presentActivityWithItems:(NSArray *)activityItems fromView:(UIView *)sourceView {
-    UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:activityItems
-                                                                           applicationActivities:nil];
+    UIActivityViewController *activity = ApolloImageShareSheet(activityItems);
     UIPopoverPresentationController *popover = activity.popoverPresentationController;
     if (popover) {
         popover.sourceView = sourceView ?: self.view;

@@ -150,6 +150,9 @@ static void FinishNetwork(NSData *data, NSInteger status) {
 static void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items, __unused UIViewController *presenter) {
     saveCount++; savedURL = items.firstObject.URL; savedVideo = items.firstObject.isVideo;
 }
+static void ApolloSaveMediaToPhotos(ApolloSaveAllMediaItem *item, UIViewController *presenter) {
+    ApolloSaveAllMedia(@[item], presenter);
+}
 static BOOL ApolloRouteResolvedURLViaApolloScheme(NSURL *URL) { routedURL = URL; return YES; }
 static BOOL ApolloRouteURLThroughApp(__unused NSURL *URL) { return NO; }
 typedef NS_ENUM(NSInteger, ApolloToastStyle) { ApolloToastStyleInfo, ApolloToastStyleError };

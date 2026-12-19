@@ -18,6 +18,11 @@ extern "C" {
 typedef void (^ApolloRedditMediaUploadCompletion)(NSURL *mediaURL, NSString *assetID, NSString *webSocketURL, NSError *error);
 typedef void (^ApolloRedditMediaUploadProgress)(double progress, int64_t bytesSent, int64_t totalBytesExpected);
 
+// Creates a file-backed multipart body. The caller owns the temporary file.
+NSURL *ApolloMultipartBodyFileForFields(NSDictionary<NSString *, NSString *> *fields,
+                                        NSString *fileField, NSData *fileData, NSURL *fileURL,
+                                        NSString *filename, NSString *mimeType, NSString *boundary,
+                                        unsigned long long *outLength, NSError **error);
 BOOL ApolloIsImgurImageUploadRequest(NSURLRequest *request);
 NSString *ApolloMediaMIMETypeForFilename(NSString *filename, NSString *fallbackMIMEType);
 BOOL ApolloMediaMIMETypeIsVideo(NSString *mimeType);
