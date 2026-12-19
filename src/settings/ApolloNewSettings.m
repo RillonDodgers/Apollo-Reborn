@@ -19,6 +19,9 @@
 static NSArray<ApolloNewSetting *> *ApolloNewSettingsListed(void) {
     return @[
         // Next release
+        [ApolloNewSetting settingAtPath:@[ @"Apollo Reborn", @"Accounts & API Keys", @"Server URL" ]],
+        [ApolloNewSetting settingAtPath:@[ @"Apollo Reborn", @"Accounts & API Keys", @"API Key" ]],
+        [ApolloNewSetting settingAtPath:@[ @"Apollo Reborn", @"Accounts & API Keys", @"Test Connection" ]],
 
         // v4.2.1
         [ApolloNewSetting settingAtPath:@[ @"What's New" ]],

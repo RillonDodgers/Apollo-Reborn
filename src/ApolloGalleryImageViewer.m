@@ -6,6 +6,8 @@
 #import "ApolloCommon.h"
 #import "ApolloDeviceGeometry.h"
 #import "ApolloGalleryVideoExport.h"
+#import "ApolloSaveAllMedia.h"
+#import "ApolloImmich.h"
 #import "ApolloGalleryMediaActions.h"
 #import "ApolloNativeActionMenus.h"
 
@@ -2554,6 +2556,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         return;
     }
 
+    if (ApolloSaveImageToImmich(data)) return;
     __weak typeof(self) weakSelf = self;
     void (^performSave)(void) = ^{
         [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
@@ -2596,6 +2599,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (!source) return;
 
     __weak typeof(self) weakSelf = self;
+    if (ApolloImmich.settings.configured) {
+        ApolloSaveAllMedia(@[[[ApolloSaveAllMediaItem alloc] initWithURL:source isVideo:YES]], self);
+        return;
+    }
     ApolloGallerySaveVideoToPhotos(source, ^(NSString *text) {
         [weakSelf apollo_showToast:text];
     }, ^(BOOL success, NSString *message) {

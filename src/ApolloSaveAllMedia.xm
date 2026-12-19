@@ -1,5 +1,6 @@
 #import "ApolloSaveAllMedia.h"
 #import "ApolloCommon.h"
+#import "ApolloImmich.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloGalleryVideoExport.h"
 #import "ApolloToast.h"
@@ -90,6 +91,7 @@ extern "C" void ApolloListFailedBannerAttached(UIView *banner);
 
 @interface ApolloSaveAllMediaProgressController : UIViewController
 @property (nonatomic) NSUInteger total;
+@property (nonatomic) BOOL toImmich;
 @property (nonatomic, strong) UILabel *countLabel;
 @property (nonatomic, strong) DACircularProgressView *progressCircle;
 @property (nonatomic, strong) UIButton *cancelButton;
@@ -118,7 +120,7 @@ extern "C" void ApolloListFailedBannerAttached(UIView *banner);
     [self.view addSubview:panel];
 
     UILabel *title = [UILabel new];
-    title.text = @"Saving All Media";
+    title.text = self.toImmich ? @"Saving to Immich" : @"Saving All Media";
     title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     title.adjustsFontForContentSizeCategory = YES;
     title.textAlignment = NSTextAlignmentCenter;
@@ -216,6 +218,8 @@ extern "C" void ApolloListFailedBannerAttached(UIView *banner);
 @property (nonatomic) NSUInteger nextIndex;
 @property (nonatomic) NSUInteger savedCount;
 @property (nonatomic) NSUInteger failedCount;
+@property (nonatomic, strong) ApolloImmich *immich;
+@property (nonatomic, copy) NSString *uploadError;
 @property (nonatomic) BOOL savingVideo;
 @property (nonatomic) BOOL cancelled;
 @property (nonatomic) BOOL finished;
@@ -238,6 +242,10 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
 @implementation ApolloSaveAllMediaJob
 
 - (void)start {
+    if (self.immich) {
+        [self beginSaving];
+        return;
+    }
     // Check once up front so denied permission never downloads an entire post.
     // The shared video exporter rechecks the already-decided permission before
     // its Photos write, but will not present a second authorization request.
@@ -273,6 +281,10 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
         return;
     }
 
+    [self beginSaving];
+}
+
+- (void)beginSaving {
     UIViewController *presenter = self.presenter;
     if (!presenter.viewIfLoaded.window || presenter.presentedViewController || presenter.isBeingDismissed) {
         self.finished = YES;
@@ -313,6 +325,7 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
 
     self.progressController = [ApolloSaveAllMediaProgressController new];
     self.progressController.total = self.items.count;
+    self.progressController.toImmich = self.immich != nil;
     __weak ApolloSaveAllMediaJob *weakSelf = self;
     self.progressController.cancellation = ^{ [weakSelf cancel]; };
     // Batch completion can dismiss the panel. Begin after presentation so a
@@ -351,7 +364,16 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
     ApolloSaveAllMediaItem *item = self.items[self.nextIndex];
     if (item.isVideo) {
         self.savingVideo = YES;
-        ApolloGallerySaveVideoToPhotosStrict(item.URL, ^(NSString *text) {
+        ApolloGalleryVideoWriter writer = nil;
+        if (self.immich) {
+            writer = ^(NSURL *file, void (^finish)(BOOL, NSString *)) {
+                [self.immich uploadFile:file completion:^(NSString *error) {
+                    if (error) self.uploadError = error;
+                    finish(!error, error ?: @"Saved to Immich");
+                }];
+            };
+        }
+        ApolloGallerySaveVideoStrict(item.URL, writer, ^(NSString *text) {
             [self updateProgress:text];
         }, ^(BOOL success, NSString *message) {
             self.savingVideo = NO;
@@ -419,6 +441,14 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
 }
 
 - (void)saveImageFile:(NSURL *)fileURL typeIdentifier:(NSString *)typeIdentifier {
+    if (self.immich) {
+        [self.immich uploadFile:fileURL completion:^(NSString *error) {
+            ApolloSaveAllMediaRemoveFile(fileURL);
+            if (error) self.uploadError = error;
+            [self completedItem:!error];
+        }];
+        return;
+    }
     [self updateProgress:@"Adding image to Photos…"];
     // File-backed resources preserve GIF/APNG animation, color profiles, and
     // original resolution. Photos reads the file asynchronously; it stays on
@@ -464,18 +494,20 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
     NSString *title = allSaved
         ? (total == 1 ? @"Saved!" : [NSString stringWithFormat:@"Saved All %lu Items!", (unsigned long)total])
         : [NSString stringWithFormat:@"Saved %lu of %lu Items", (unsigned long)self.savedCount, (unsigned long)total];
+    if (self.immich) title = allSaved ? @"Saved to Immich" : [title stringByAppendingString:@" to Immich"];
     NSString *detail = nil;
     if (self.cancelled && skipped > 0) {
         detail = self.failedCount > 0
             ? [NSString stringWithFormat:@"Canceled · %lu failed · %lu skipped", (unsigned long)self.failedCount, (unsigned long)skipped]
             : [NSString stringWithFormat:@"Canceled · %lu skipped", (unsigned long)skipped];
     } else if (self.failedCount > 0) {
-        detail = [NSString stringWithFormat:@"%lu could not be saved to Photos.", (unsigned long)self.failedCount];
+        detail = self.uploadError ?: [NSString stringWithFormat:@"%lu could not be saved to %@.",
+            (unsigned long)self.failedCount, self.immich ? @"Immich" : @"Photos"];
     }
     ApolloToastStyle style = allSaved ? ApolloToastStyleSuccess
         : (self.failedCount > 0 ? ApolloToastStyleError : ApolloToastStyleInfo);
     void (^showResult)(void) = ^{
-        if (allSaved && ApolloSaveAllShowNativeSuccess(total)) return;
+        if (allSaved && !self.immich && ApolloSaveAllShowNativeSuccess(total)) return;
         ApolloShowToastWithStyle(title, detail, style, nil);
     };
     ApolloSaveAllMediaProgressController *progress = self.progressController;
@@ -493,6 +525,7 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
 @end
 
 void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items, UIViewController *presenter) {
+    ApolloImmich *settings = ApolloImmich.settings;
     NSArray<ApolloSaveAllMediaItem *> *snapshot = [items copy];
     ApolloSaveAllMediaOnMain(^{
         if (sApolloSaveAllMediaJob) {
@@ -506,8 +539,22 @@ void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items, UIViewControll
         }
         ApolloSaveAllMediaJob *job = [[ApolloSaveAllMediaJob alloc] init];
         job.items = snapshot;
+        job.immich = settings.configured ? settings : nil;
         job.presenter = presenter;
         sApolloSaveAllMediaJob = job;
         [job start];
     });
+}
+
+BOOL ApolloSaveImageToImmich(id image) {
+    ApolloImmich *settings = ApolloImmich.settings;
+    if (!settings.configured) return NO;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSData *data = [image isKindOfClass:UIImage.class] ? UIImagePNGRepresentation(image) : image;
+        [settings uploadImageData:data completion:^(NSString *error) {
+            if (error) ApolloShowToastWithStyle(@"Couldn’t Save to Immich", error, ApolloToastStyleError, nil);
+            else ApolloShowToast(@"Saved to Immich");
+        }];
+    });
+    return YES;
 }

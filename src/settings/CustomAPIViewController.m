@@ -7,6 +7,8 @@
 #import "ApolloSpelling.h"
 #import "settings/ApolloSiriSettingsViewController.h"
 #import "ApolloCommon.h"
+#import "ApolloImmich.h"
+#import "ApolloToast.h"
 #import "ApolloAppIcon.h"
 #import "ApolloFeedShortcutsAppearance.h"
 #import "ApolloThemeRuntime.h"
@@ -573,6 +575,7 @@ static BOOL ApolloInterfaceSupportsBarScrollSettings(void) {
 
 @interface CustomAPIViewController ()
 @property (nonatomic) BOOL resolvingRestoreFolder;
+@property (nonatomic) BOOL testingImmich;
 // Hub only: whether the Setup section last rendered its "add a Reddit key"
 // footer, so viewWillAppear reloads that section only when the answer flips.
 @property (nonatomic) BOOL setupFooterShowsKeyNudge;
@@ -653,6 +656,8 @@ typedef NS_ENUM(NSInteger, Tag) {
     TagNotificationBackendRegistrationToken,
     TagBarkPushURL,
     TagKagiSessionLink,
+    TagImmichServer,
+    TagImmichKey,
 };
 
 #pragma mark - Helpers
@@ -672,7 +677,7 @@ typedef NS_ENUM(NSInteger, Tag) {
         || tag == TagImgurClientId
         || tag == TagImageChestAPIToken
         || tag == TagGiphyAPIKey
-        || tag == TagKagiSessionLink;
+        || tag == TagKagiSessionLink || tag == TagImmichKey;
 }
 
 - (void)apollo_applySecureTextEntry:(BOOL)secure toCell:(UITableViewCell *)cell {
@@ -1300,14 +1305,14 @@ typedef NS_ENUM(NSInteger, Tag) {
     ApolloSettingsRow *apiKeys =
         [self hubDisclosureRowWithID:@"setup.apiKeys"
                                title:@"Accounts & API Keys"
-                            subtitle:^NSString * { return @"Reddit · Imgur · Giphy · Image Chest · Kagi"; }
+                            subtitle:^NSString * { return @"Reddit · Imgur · Giphy · Image Chest · Kagi · Immich"; }
                                 push:^UIViewController * {
             return [[ApolloAccountsAPIKeysViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
         }];
     apiKeys.iconSystemName = @"key.fill";
     apiKeys.iconTileColor = [UIColor systemGrayColor];
     return [ApolloSettingsSection sectionWithTitle:@"Setup"
-                                            footer:@"Your Reddit sign-in credentials, plus optional Imgur, Giphy and Image Chest keys for uploads and GIFs, and a Kagi Session Link for searching Reddit with Kagi."
+                                            footer:@"Your Reddit sign-in credentials, plus optional Imgur, Giphy and Image Chest keys for uploads and GIFs, a Kagi Session Link for search, and an Immich server for saving media."
                                               rows:@[ assistant, apiKeys ]];
 }
 
@@ -1496,7 +1501,7 @@ typedef NS_ENUM(NSInteger, Tag) {
 // The API-key/source text fields wrap the existing stacked/text-field cell
 // builders as custom rows; editing still flows through the tag-based
 // UITextFieldDelegate machinery, which is index-immune by design.
-// These four sections form the Accounts & API Keys screen (see
+// These sections form the Accounts & API Keys screen (see
 // ApolloAccountsAPIKeysViewController at the bottom of this file).
 - (ApolloSettingsSection *)buildAPIKeysDefaultSection {
     __weak typeof(self) weakSelf = self;
@@ -1632,6 +1637,47 @@ typedef NS_ENUM(NSInteger, Tag) {
     return [ApolloSettingsSection sectionWithTitle:@"Kagi Search"
                                             footer:@"For Kagi subscribers. Each page of Kagi results counts as one search on your Kagi plan. Clear the field to remove the link."
                                               rows:@[ kagiLink ]];
+}
+
+- (ApolloSettingsSection *)buildImmichSection {
+    __weak typeof(self) weakSelf = self;
+    ApolloSettingsRow *server = [ApolloSettingsRow customRowWithID:@"immich.server"
+        cell:^UITableViewCell *(__unused UITableView *table, __unused ApolloSettingsRow *row) {
+            UITableViewCell *cell = [weakSelf stackedTextFieldCellWithIdentifier:@"Cell_ImmichServer"
+                label:@"Server URL" placeholder:@"https://photos.example.com" text:ApolloImmich.settings.server tag:TagImmichServer];
+            [weakSelf apollo_textFieldInCell:cell].keyboardType = UIKeyboardTypeURL;
+            [weakSelf apollo_applyPrimaryTextColorToCell:cell];
+            return cell;
+        } onSelect:nil];
+    ApolloSettingsRow *key = [ApolloSettingsRow customRowWithID:@"immich.key"
+        cell:^UITableViewCell *(__unused UITableView *table, __unused ApolloSettingsRow *row) {
+            UITableViewCell *cell = [weakSelf stackedTextFieldCellWithIdentifier:@"Cell_ImmichKey"
+                label:@"API Key" placeholder:@"Immich API key" text:ApolloImmich.settings.key tag:TagImmichKey];
+            [weakSelf apollo_applySecureTextEntry:YES toCell:cell];
+            [weakSelf apollo_applyPrimaryTextColorToCell:cell];
+            return cell;
+        } onSelect:nil];
+    ApolloSettingsRow *test = [ApolloSettingsRow buttonRowWithID:@"immich.test" title:@"Test Connection" action:^{
+        [weakSelf.view endEditing:YES];
+        if (weakSelf.testingImmich || weakSelf.presentedViewController) return;
+        ApolloImmich *settings = ApolloImmich.settings;
+        if (!settings.configured) {
+            [weakSelf showAlertWithTitle:@"Immich" message:@"Enter your server URL and API key first."];
+            return;
+        }
+        weakSelf.testingImmich = YES;
+        ApolloShowToastWithStyle(@"Testing Immich connection…", nil, ApolloToastStyleInfo, nil);
+        [settings testConnection:^(NSString *error) {
+            weakSelf.testingImmich = NO;
+            ApolloImmich *current = ApolloImmich.settings;
+            if (![current.server isEqual:settings.server] || ![current.key isEqual:settings.key]) return;
+            if (error) [weakSelf showAlertWithTitle:@"Immich Test Failed" message:error];
+            else ApolloShowToast(@"Connected to Immich");
+        }];
+    }];
+    return [ApolloSettingsSection sectionWithTitle:@"Immich"
+        footer:@"Media saves go to a private Apollo album in Immich. Allow asset.upload, album.read and albumAsset.create, plus album.create to create the album. Use HTTPS. HTTP sends the key and media unencrypted. Clear the key to use Photos. Changing servers clears it automatically."
+        rows:@[server, key, test]];
 }
 
 // Saves (or removes) the Kagi Session Link typed into the settings field.
@@ -5009,6 +5055,15 @@ static NSURL *ApolloWriteExportedLogFile(NSString *logs) {
     } else if (textField.tag == TagGiphyAPIKey) {
         textField.text = [textField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [[NSUserDefaults standardUserDefaults] setValue:textField.text ?: @"" forKey:UDKeyGiphyAPIKey];
+    } else if (textField.tag == TagImmichServer || textField.tag == TagImmichKey) {
+        ApolloImmich *settings = ApolloImmich.settings;
+        BOOL server = textField.tag == TagImmichServer;
+        NSString *error = settings ? [settings updateServer:server ? textField.text : settings.server
+                                                        key:server ? settings.key : textField.text] : @"Couldn’t read Keychain.";
+        if (error) [self showAlertWithTitle:@"Immich Settings" message:error];
+        ApolloImmich *current = ApolloImmich.settings;
+        textField.text = server ? current.server : current.key;
+        if (server) [self apollo_textFieldInCell:[self cellForRowID:@"immich.key"]].text = current.key;
     } else if (textField.tag == TagKagiSessionLink) {
         [self apollo_saveKagiSessionLinkFromField:textField];
     } else if (textField.tag == TagRedirectURI) {
@@ -5804,6 +5859,7 @@ static NSURL *ApolloWriteExportedLogFile(NSString *logs) {
 - (NSArray<ApolloSettingsSection *> *)buildForm {
     return @[ [self buildAPIKeysDefaultSection],
               [self buildAPIKeysKagiSection],
+              [self buildImmichSection],
               [self buildAPIKeysSignInSection],
               [self buildAPIKeysSuspensionSection],
               [self buildAPIKeysExperimentalSection],

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/message.h>
 
 // Only UIKit containers/presentation are doubled. The shipping menu builder,
@@ -22,6 +23,7 @@ static NSUInteger singleShareCount;
 + (instancetype)systemImageNamed:(__unused NSString *)name { return nil; }
 @end
 @interface UIMenuElement : NSObject
+@property (nonatomic, strong) UIImage *image;
 @property (nonatomic, copy) NSString *title;
 @end
 @implementation UIMenuElement @end
@@ -63,6 +65,12 @@ static BOOL ApolloNativeActionMenuPerformAfterDismissal(__unused id context, dis
     nativePending = action;
     return YES;
 }
+static BOOL configured;
+static UIImage *uploaded;
+static BOOL ApolloSaveImageToImmich(UIImage *image) {
+    if (configured) uploaded = image;
+    return configured;
+}
 #import "FullscreenMenu.inc"
 
 static void Check(BOOL yes, NSString *message) {
@@ -87,6 +95,16 @@ static void Select(UIMenu *menu, NSUInteger index) {
 }
 int main(void) {
     @autoreleasepool {
+        UIImage *preview = [UIImage new];
+        NSURL *link = [NSURL URLWithString:@"https://example.org/image.png"];
+        Check(!ApolloShareMediaItem(@[link], NO), @"sharing a link is not a media save");
+        Check(!ApolloShareMediaItem(@[[NSURL fileURLWithPath:@"/theme.json"]], NO), @"skip unrelated files");
+        Check(ApolloShareMediaItem(@[preview, link], NO) == preview, @"share as image with link");
+        for (NSString *name in @[@"Video.mov", @"Image.gif", @"share.mp4", @"original.webp", @"image.heic"]) {
+            NSURL *file = [NSURL fileURLWithPath:name];
+            Check(ApolloShareMediaItem(@[preview, file, link], YES) == file, name);
+            Check(ApolloShareMediaItem(@[link, file], NO) == file, name);
+        }
         UIViewController *owner = [UIViewController new];
         owner.viewIfLoaded = [UIView new]; owner.viewIfLoaded.window = [NSObject new];
         ApolloFullScreenImageMenu *album = Context(owner, YES);
@@ -140,9 +158,17 @@ int main(void) {
         UIAction *remove = [UIAction actionWithTitle:@"Share" image:nil identifier:nil handler:^(__unused UIAction *a) {}];
         UIAction *removeLink = [UIAction actionWithTitle:@"Share Album Link" image:nil identifier:nil handler:^(__unused UIAction *a) {}];
         UIMenu *more = [UIMenu menuWithTitle:@"" children:@[remove, keep, [UIMenu menuWithTitle:@"" children:@[removeLink]]]];
-        UIMenu *filtered = ApolloFullScreenWithoutSharing(more);
+        UIMenu *filtered = ApolloFullScreenWithoutSharing(more, nil);
         Check([filtered.children isEqual:@[keep]], @"More removes both share actions and empty groups");
         Check(filtered.children.firstObject == keep, @"More preserves other native handlers");
+        configured = YES;
+        album.image = [UIImage new];
+        invoked = nil;
+        Select(share, 1); Drain();
+        Check(uploaded == album.image && !invoked, @"Immich saves the selected image without calling Photos");
+        uploaded = nil;
+        Select(ApolloFullScreenWithoutSharing(more, album.image), 0);
+        Check(uploaded == album.image, @"More routes Save Image to Immich");
     }
     printf("fullscreen_media_menu_tests: all %lu checks passed\n", (unsigned long)checks);
 }

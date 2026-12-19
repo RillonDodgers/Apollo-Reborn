@@ -11,6 +11,7 @@
 #import "ApolloThemeShareImage.h"
 #import "ApolloThemeQRScanViewController.h"
 #import "ApolloCommon.h"
+#import "ApolloImmich.h"
 #import "ApolloState.h"
 #import "ApolloTabBarStyle.h"
 #import "ApolloNavigationActions.h"
@@ -2105,7 +2106,9 @@ static NSString *SpacedThemeName(NSString *raw) {
     item.image = card;
     item.title = ([theme[@"name"] isKindOfClass:[NSString class]] && [theme[@"name"] length])
         ? [theme[@"name"] stringByAppendingString:@" — Apollo theme"] : @"Apollo theme";
-    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[item] applicationActivities:nil];
+    // Give the Immich share action the rendered card instead of a metadata wrapper.
+    id shareItem = ApolloImmich.settings.configured ? (id)card : item;
+    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[shareItem] applicationActivities:nil];
     UIView *anchor = [self.tableView cellForRowAtIndexPath:ip] ?: self.view;
     av.popoverPresentationController.sourceView = anchor;
     av.popoverPresentationController.sourceRect = anchor.bounds;

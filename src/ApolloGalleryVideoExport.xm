@@ -201,9 +201,9 @@ static void ApolloGalleryExportRemove(NSURL *_Nullable fileURL) {
     if (fileURL) [[NSFileManager defaultManager] removeItemAtURL:fileURL error:NULL];
 }
 
-#pragma mark - Photos
+#pragma mark - Destination
 
-static void ApolloGalleryExportWriteToPhotos(NSURL *fileURL, NSArray<NSURL *> *scratch,
+static void ApolloGalleryExportWrite(ApolloGalleryVideoWriter writer, NSURL *fileURL, NSArray<NSURL *> *scratch,
                                              void (^completion)(BOOL success, NSString *message)) {
     void (^finish)(BOOL, NSString *) = ^(BOOL ok, NSString *message) {
         for (NSURL *url in scratch) ApolloGalleryExportRemove(url);
@@ -211,6 +211,10 @@ static void ApolloGalleryExportWriteToPhotos(NSURL *fileURL, NSArray<NSURL *> *s
         ApolloGalleryExportMain(^{ completion(ok, message); });
     };
 
+    if (writer) {
+        ApolloGalleryExportMain(^{ writer(fileURL, finish); });
+        return;
+    }
     void (^performSave)(void) = ^{
         [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
             PHAssetCreationRequest *request = [PHAssetCreationRequest creationRequestForAsset];
@@ -338,7 +342,7 @@ static void ApolloGalleryExportMux(NSURL *videoFile, NSURL *audioFile, BOOL stri
 
 #pragma mark - Entry point
 
-static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL strict,
+static void ApolloGallerySaveVideoImpl(NSURL *progressiveURL, BOOL strict, ApolloGalleryVideoWriter writer,
                                                void (^status)(NSString *text),
                                                void (^completion)(BOOL success, NSString *message)) {
     if (!progressiveURL) {
@@ -359,7 +363,7 @@ static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL stric
                 ApolloGalleryExportMain(^{ completion(NO, @"Save failed"); });
                 return;
             }
-            ApolloGalleryExportWriteToPhotos(fileURL, @[], completion);
+            ApolloGalleryExportWrite(writer, fileURL, @[], completion);
         });
         return;
     }
@@ -400,7 +404,7 @@ static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL stric
                 return;
             }
             if (!audioURL) {
-                ApolloGalleryExportWriteToPhotos(videoFile, @[], completion);
+                ApolloGalleryExportWrite(writer, videoFile, @[], completion);
                 return;
             }
             report(@"Merging audio…");
@@ -412,7 +416,7 @@ static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL stric
                         return;
                     }
                     // No audio to merge; save what we have.
-                    ApolloGalleryExportWriteToPhotos(videoFile, @[], completion);
+                    ApolloGalleryExportWrite(writer, videoFile, @[], completion);
                     return;
                 }
                 ApolloGalleryExportMux(videoFile, audioFile, strict, ^(NSURL *muxedFile) {
@@ -427,7 +431,7 @@ static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL stric
                     // before Photos reads it.
                     NSMutableArray<NSURL *> *scratch = [NSMutableArray arrayWithObject:audioFile];
                     if (![muxedFile isEqual:videoFile]) [scratch addObject:videoFile];
-                    ApolloGalleryExportWriteToPhotos(muxedFile, scratch, completion);
+                    ApolloGalleryExportWrite(writer, muxedFile, scratch, completion);
                 });
             });
         });
@@ -445,11 +449,11 @@ static void ApolloGallerySaveVideoToPhotosImpl(NSURL *progressiveURL, BOOL stric
 void ApolloGallerySaveVideoToPhotos(NSURL *progressiveURL,
                                     void (^status)(NSString *text),
                                     void (^completion)(BOOL success, NSString *message)) {
-    ApolloGallerySaveVideoToPhotosImpl(progressiveURL, NO, status, completion);
+    ApolloGallerySaveVideoImpl(progressiveURL, NO, nil, status, completion);
 }
 
-void ApolloGallerySaveVideoToPhotosStrict(NSURL *sourceURL,
+void ApolloGallerySaveVideoStrict(NSURL *sourceURL, ApolloGalleryVideoWriter writer,
                                           void (^status)(NSString *text),
                                           void (^completion)(BOOL success, NSString *message)) {
-    ApolloGallerySaveVideoToPhotosImpl(sourceURL, YES, status, completion);
+    ApolloGallerySaveVideoImpl(sourceURL, YES, writer, status, completion);
 }

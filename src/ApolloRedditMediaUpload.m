@@ -247,7 +247,7 @@ static unsigned long long ApolloFileSizeForURL(NSURL *fileURL) {
     return [fileSize isKindOfClass:[NSNumber class]] ? fileSize.unsignedLongLongValue : 0;
 }
 
-static NSURL *ApolloMultipartBodyFileForFields(NSDictionary<NSString *, NSString *> *fields,
+NSURL *ApolloMultipartBodyFileForFields(NSDictionary<NSString *, NSString *> *fields, NSString *fileField,
                                                NSData *fileData,
                                                NSURL *fileURL,
                                                NSString *filename,
@@ -274,7 +274,7 @@ static NSURL *ApolloMultipartBodyFileForFields(NSDictionary<NSString *, NSString
         if (!ok) break;
     }
     if (ok) {
-        NSString *header = [NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%@\"\r\nContent-Type: %@\r\n\r\n", boundary, filename, mimeType];
+        NSString *header = [NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"%@\"; filename=\"%@\"\r\nContent-Type: %@\r\n\r\n", boundary, fileField, filename, mimeType];
         ok = ApolloOutputStreamWriteData(stream, [header dataUsingEncoding:NSUTF8StringEncoding], error);
     }
     if (ok) {
@@ -430,7 +430,7 @@ static void ApolloPerformRedditMediaS3Upload(NSURL *actionURL,
     [s3Request setValue:[@"multipart/form-data; boundary=" stringByAppendingString:s3Boundary] forHTTPHeaderField:@"Content-Type"];
     NSError *bodyFileError = nil;
     unsigned long long s3BodyLength = 0;
-    NSURL *s3BodyURL = ApolloMultipartBodyFileForFields(fields, mediaData, mediaFileURL, filename, mimeType, s3Boundary, &s3BodyLength, &bodyFileError);
+    NSURL *s3BodyURL = ApolloMultipartBodyFileForFields(fields, @"file", mediaData, mediaFileURL, filename, mimeType, s3Boundary, &s3BodyLength, &bodyFileError);
     if (!s3BodyURL) {
         completion(nil, assetID, webSocketURL, bodyFileError ?: ApolloRedditUploadError(47, @"Could not prepare Reddit media storage upload"));
         return;

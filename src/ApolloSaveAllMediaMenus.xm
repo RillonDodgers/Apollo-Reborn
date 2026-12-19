@@ -2,6 +2,7 @@
 // ActionMenu registry owns both legacy-sheet rows and Liquid Glass menus;
 // this module supplies context and actions without touching table geometry.
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -9,6 +10,7 @@
 #import "ApolloCommon.h"
 #import "ApolloNativeActionMenus.h"
 #import "ApolloSaveAllMedia.h"
+#import "ApolloImmich.h"
 #import "ApolloSaveAllMediaItems.h"
 #import "ApolloSwiftRuntime.h"
 #import "ApolloToast.h"
@@ -330,6 +332,7 @@ static char kApolloMediaMenuDismissalKey;
 @property (nonatomic, weak) UIViewController *page;
 @property (nonatomic, weak) UIViewController *viewer;
 @property (nonatomic, weak) UIView *source;
+@property (nonatomic, strong) UIImage *image;
 @property (nonatomic, strong) id imageActions;
 @property (nonatomic, strong) id shareActions;
 @property (nonatomic, strong) ApolloSaveAllMenuContext *album;
@@ -357,6 +360,7 @@ static ApolloFullScreenImageMenu *ApolloFullScreenImageContext(UIViewController 
     context.viewer = viewer;
     context.source = source ?: page.view;
     context.album = ApolloSaveAllContextForPage(page);
+    context.image = ((UIImageView *)imageView).image;
     sApolloFullScreenNativeMenuBuild++;
     @try {
         context.imageActions = ApolloNativeActionMenuCaptureController(context.source, ^{
@@ -414,7 +418,7 @@ static UIMenu *ApolloFullScreenImageMenuBuild(ApolloFullScreenImageMenu *context
         })];
     }
     [actions addObject:ApolloFullScreenImageAction(@"Save Image", @"square.and.arrow.down", context, ^{
-        ApolloNativeActionMenuInvokeAction(weakContext.imageActions, 26);
+        if (!ApolloSaveImageToImmich(weakContext.image)) ApolloNativeActionMenuInvokeAction(weakContext.imageActions, 26);
     })];
     if (context.album) {
         [actions addObject:ApolloFullScreenImageAction(kApolloSaveAllTitle, @"square.and.arrow.down.on.square", context, ^{
@@ -445,12 +449,15 @@ static void ApolloFullScreenShowShareMenu(ApolloFullScreenImageMenu *context) {
     });
 }
 
-static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu) {
+static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu, UIImage *image) {
     NSMutableArray *children = [NSMutableArray array];
     for (UIMenuElement *element in menu.children) {
         if ([element isKindOfClass:UIMenu.class]) {
-            UIMenu *nested = ApolloFullScreenWithoutSharing((UIMenu *)element);
+            UIMenu *nested = ApolloFullScreenWithoutSharing((UIMenu *)element, image);
             if (nested.children.count) [children addObject:nested];
+        } else if (image && [element.title isEqualToString:@"Save Image"]) {
+            [children addObject:[UIAction actionWithTitle:element.title image:element.image identifier:nil
+                handler:^(__unused UIAction *action) { ApolloSaveImageToImmich(image); }]];
         } else if (![element.title isEqualToString:@"Share"] && ![element.title isEqualToString:@"Share Album Link"]) {
             [children addObject:element];
         }
@@ -475,7 +482,9 @@ static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu) {
         %orig;
     });
     if (controller) {
-        UIMenu *menu = ApolloFullScreenWithoutSharing(ApolloNativeActionMenuBuildCaptured(controller));
+        id imageView = ApolloObjectIvar(ApolloFullScreenCurrentViewer((UIViewController *)self), "imageView");
+        UIImage *image = [imageView isKindOfClass:UIImageView.class] && ApolloImmich.settings.configured ? ((UIImageView *)imageView).image : nil;
+        UIMenu *menu = ApolloFullScreenWithoutSharing(ApolloNativeActionMenuBuildCaptured(controller), image);
         if (ApolloNativeActionMenuPresentCaptured(menu, source, controller, nil)) return;
     }
     %orig;
@@ -638,17 +647,93 @@ static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu) {
 }
 @end
 
+// Apollo exports native downloads to Video.mov and Image.gif before
+// presenting the sheet. Prefer that original file over any preview image.
+// Links and non-media attachments keep their normal share activities.
+static id ApolloShareMediaItem(NSArray *items, BOOL nativeSave) {
+    id image = nil;
+    for (id item in items) {
+        if ([item isKindOfClass:NSURL.class] && [item isFileURL]) {
+            UTType *type = [UTType typeWithFilenameExtension:[[item pathExtension] lowercaseString]];
+            if (nativeSave || [type conformsToType:UTTypeMovie] || [type conformsToType:UTTypeImage]) return item;
+        } else if ([item isKindOfClass:UIImage.class] || (nativeSave && [item isKindOfClass:NSData.class])) {
+            image = item;
+        }
+    }
+    return image;
+}
+
+// A distinct type prevents Apollo's completion from also writing to Photos.
+static char kApolloImmichShareKey;
+@interface ApolloImmichActivity : UIActivity
+@property (nonatomic, strong) id item;
+@property (nonatomic, copy) NSString *nativeTitle;
+@end
+
+@implementation ApolloImmichActivity
++ (UIActivityCategory)activityCategory { return UIActivityCategoryAction; }
+- (UIActivityType)activityType { return @"app.apolloreborn.save-media-immich"; }
+- (NSString *)activityTitle {
+    if (self.nativeTitle.length) return self.nativeTitle;
+    if ([self.item isKindOfClass:NSURL.class]) {
+        UTType *type = [UTType typeWithFilenameExtension:[[self.item pathExtension] lowercaseString]];
+        if ([type conformsToType:UTTypeMovie]) return @"Save Video";
+        if ([type conformsToType:UTTypeGIF]) return @"Save GIF";
+    }
+    return @"Save Image";
+}
+- (UIImage *)activityImage { return [UIImage systemImageNamed:@"square.and.arrow.down"]; }
+- (BOOL)canPerformWithActivityItems:(NSArray *)items { return YES; }
+- (void)prepareWithActivityItems:(NSArray *)items {
+    // UIKit resolves deferred UIActivityItemSource objects at selection time.
+    if (!self.item) self.item = ApolloShareMediaItem(items, YES);
+}
+- (void)performActivity {
+    if (!self.item) {
+        [self activityDidFinish:NO];
+        ApolloShowToastWithStyle(@"Couldn’t Save to Immich", @"Open the media and try again.", ApolloToastStyleError, nil);
+        return;
+    }
+    if (![self.item isKindOfClass:NSURL.class]) {
+        [self activityDidFinish:ApolloSaveImageToImmich(self.item)];
+        return;
+    }
+    ApolloImmich *settings = ApolloImmich.settings;
+    NSURL *source = self.item;
+    // Dismissing the sheet can delete the source immediately. Keep a private
+    // copy until the upload finishes, without loading a movie into memory.
+    NSURL *file = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:
+        [NSUUID.UUID.UUIDString stringByAppendingPathExtension:source.pathExtension]]];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        BOOL copied = settings.configured && [NSFileManager.defaultManager copyItemAtURL:source toURL:file error:NULL];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self activityDidFinish:copied];
+            if (!copied) {
+                ApolloShowToastWithStyle(@"Couldn’t Save to Immich", @"Reopen the media and try again.", ApolloToastStyleError, nil);
+                return;
+            }
+            ApolloShowToastWithStyle(@"Saving to Immich…", nil, ApolloToastStyleInfo, nil);
+            [settings uploadFile:file completion:^(NSString *error) {
+                [NSFileManager.defaultManager removeItemAtURL:file error:NULL];
+                if (error) ApolloShowToastWithStyle(@"Couldn’t Save to Immich", error, ApolloToastStyleError, nil);
+                else ApolloShowToast(@"Saved to Immich");
+            }];
+        });
+    });
+}
+@end
+
 %hook UIActivityViewController
 - (instancetype)initWithActivityItems:(NSArray *)activityItems applicationActivities:(NSArray *)applicationActivities {
     UIViewController *page = sApolloSaveAllVisiblePage;
-    BOOL isMediaShare = NO;
+    UIActivity *nativeSave = nil;
     Class saveClass = objc_getClass("_TtC6Apollo17SaveMediaActivity");
     for (id activity in applicationActivities) {
         if ([activity isKindOfClass:ApolloSaveAllActivity.class]) return %orig;
-        if (saveClass && [activity isKindOfClass:saveClass]) isMediaShare = YES;
+        if (saveClass && [activity isKindOfClass:saveClass]) nativeSave = activity;
     }
     ApolloSaveAllMenuContext *context = nil;
-    if (isMediaShare) {
+    if (nativeSave) {
         ApolloSaveAllMenuContext *inlineContext = sApolloSaveAllInlineShareContext;
         sApolloSaveAllInlineShareContext = nil;
         if (inlineContext && CACurrentMediaTime() - sApolloSaveAllInlineShareAt <= kApolloSaveAllInlineShareGrace &&
@@ -658,12 +743,30 @@ static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu) {
             context = ApolloSaveAllContextForPage(page);
         }
     }
-    if (!context) return %orig;
-    ApolloSaveAllActivity *activity = [ApolloSaveAllActivity new];
-    activity.context = context;
+    id media = ApolloShareMediaItem(activityItems, nativeSave != nil);
+    BOOL replace = (nativeSave || media) && ApolloImmich.settings.configured;
+    if (!replace && !context) return %orig;
     NSMutableArray *activities = [applicationActivities mutableCopy] ?: [NSMutableArray array];
-    [activities addObject:activity];
-    id controller = %orig(activityItems, activities);
+    if (replace) {
+        ApolloImmichActivity *save = [ApolloImmichActivity new];
+        save.item = media;
+        save.nativeTitle = nativeSave.activityTitle;
+        if (nativeSave) activities[[activities indexOfObjectIdenticalTo:nativeSave]] = save;
+        else [activities addObject:save];
+    }
+    if (context) {
+        ApolloSaveAllActivity *activity = [ApolloSaveAllActivity new];
+        activity.context = context;
+        [activities addObject:activity];
+    }
+    UIActivityViewController *controller = %orig(activityItems, activities);
+    if (replace) {
+        objc_setAssociatedObject(controller, &kApolloImmichShareKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSArray *excluded = controller.excludedActivityTypes ?: @[];
+        if (![excluded containsObject:UIActivityTypeSaveToCameraRoll])
+            controller.excludedActivityTypes = [excluded arrayByAddingObject:UIActivityTypeSaveToCameraRoll];
+    }
+    if (!context) return controller;
     objc_setAssociatedObject(controller, &kApolloSaveAllShareContextKey, context, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     // Ensure a callback exists even if Apollo doesn't install one. The setter
     // hook below also wraps any handler Apollo supplies after initialization.
@@ -672,6 +775,12 @@ static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu) {
     sheet.completionWithItemsHandler = completion ?: ^(__unused UIActivityType type, __unused BOOL completed,
                                                        __unused NSArray *items, __unused NSError *error) {};
     return controller;
+}
+- (void)setExcludedActivityTypes:(NSArray *)types {
+    if (objc_getAssociatedObject(self, &kApolloImmichShareKey) && ![types containsObject:UIActivityTypeSaveToCameraRoll]) {
+        types = [(types ?: @[]) arrayByAddingObject:UIActivityTypeSaveToCameraRoll];
+    }
+    %orig(types);
 }
 - (void)setCompletionWithItemsHandler:(UIActivityViewControllerCompletionWithItemsHandler)completion {
     ApolloSaveAllMenuContext *context = objc_getAssociatedObject(self, &kApolloSaveAllShareContextKey);
