@@ -482,7 +482,7 @@ static UIMenu *ApolloFullScreenWithoutSharing(UIMenu *menu, UIImage *image) {
     });
     if (controller) {
         id imageView = ApolloObjectIvar(ApolloFullScreenCurrentViewer((UIViewController *)self), "imageView");
-        UIImage *image = [imageView isKindOfClass:UIImageView.class] && ApolloImmich.settings.configured ? [imageView image] : nil;
+        UIImage *image = [imageView isKindOfClass:UIImageView.class] && ApolloImmich.settings.configured ? ((UIImageView *)imageView).image : nil;
         UIMenu *menu = ApolloFullScreenWithoutSharing(ApolloNativeActionMenuBuildCaptured(controller), image);
         if (ApolloNativeActionMenuPresentCaptured(menu, source, controller, nil)) return;
     }
