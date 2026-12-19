@@ -65,7 +65,7 @@ pathlib.Path(sys.argv[2]).write_text(
     part("- (void)saveImageFile:", '[self updateProgress:@"Adding image to Photos') +
     "photosWrites++; [self completedItem:YES]; }\n" +
     part("- (void)completedItem:", "- (void)finish {") + "@end\n" +
-    part("static void ApolloStartMediaSave(", "BOOL ApolloSaveImageToImmich("))
+    part("void ApolloSaveAllMedia(", "BOOL ApolloSaveImageToImmich("))
 PY
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Werror -I "$root/src" -I "$build" \
     "$root/tests/immich_save_job_tests.m" -framework Foundation -o "$build/job"

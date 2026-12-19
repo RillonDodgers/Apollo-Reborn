@@ -190,8 +190,7 @@ static NSString *ApolloGalleryShareExtension(NSData *data, NSURL *imageURL) {
         return;
     }
     ApolloSaveAllMediaItem *item = [[ApolloSaveAllMediaItem alloc] initWithURL:URL isVideo:self.video];
-    if (self.video) ApolloSaveMediaToPhotos(item, presenter);
-    else ApolloSaveAllMedia(@[item], presenter);
+    ApolloSaveAllMedia(@[item], presenter);
 }
 
 - (void)shareOriginalImage {
@@ -266,7 +265,7 @@ static NSString *ApolloGalleryShareExtension(NSData *data, NSURL *imageURL) {
         ApolloGalleryRemoveShareDirectory(directory);
         return;
     }
-    UIActivityViewController *activity = ApolloImageShareSheet(items);
+    UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
     activity.completionWithItemsHandler = ^(__unused UIActivityType type, __unused BOOL completed,
                                            __unused NSArray *returnedItems, __unused NSError *error) {
         ApolloGalleryRemoveShareDirectory(directory);

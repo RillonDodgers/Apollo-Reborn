@@ -1,5 +1,4 @@
 #import "ApolloImageActions.h"
-#import "ApolloSaveAllMedia.h"
 #import "ApolloToast.h"
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -55,7 +54,7 @@ void ApolloCopyOrShareImage(NSURL *URL, UIViewController *presenter, UIView *sou
         dispatch_async(dispatch_get_main_queue(), ^{
             UIViewController *owner = weakPresenter;
             if (!owner.viewIfLoaded.window || owner.presentedViewController) return;
-            UIActivityViewController *sheet = ApolloImageShareSheet(@[fileURL]);
+            UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[fileURL] applicationActivities:nil];
             objc_setAssociatedObject(sheet, &kApolloImageShareFile, file, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             UIView *sourceView = weakSourceView;
             UIView *anchor = sourceView.window ? sourceView : owner.view;

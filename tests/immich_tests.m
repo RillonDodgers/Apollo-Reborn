@@ -40,7 +40,12 @@ int main(int argc, const char *argv[]) {
         }
         Check(![ApolloImmich.settings updateServer:[url stringByAppendingString:@"/// "] key:@""], @"server URL accepted");
         Check(!ApolloImmich.settings.configured && [ApolloImmich.settings.server isEqual:url], @"partial configuration");
-        Check(!TestKey(@" upload\n"), @"upload key");
+        Check(!TestKey(@" upload\n"), @"media key");
+        Check([TestKey(@"uploadonly") containsString:@"album.read"], @"old upload-only key needs album access");
+        Check([TestKey(@"noadd") containsString:@"albumAsset.create"], @"missing membership permission");
+        Check([TestKey(@"nocreate") containsString:@"album.create"], @"only shared albums and cannot create");
+        Check(!TestKey(@"existing"), @"existing private album does not need create permission");
+        Check(!TestKey(@"fresh"), @"test does not create an album");
         Check(!TestKey(@"all"), @"all permissions");
         Check([TestKey(@"readonly") containsString:@"asset.upload"], @"missing permission");
         Check([TestKey(@"invalid") containsString:@"API key"], @"unauthorized");
@@ -54,10 +59,13 @@ int main(int argc, const char *argv[]) {
         NSMutableData *video = [NSMutableData dataWithLength:180000];
         memset(video.mutableBytes, 0xaa, video.length);
         Check([video writeToURL:file atomically:YES], @"fixture");
-        for (NSString *key in @[@"upload", @"duplicate", @"rejected", @"redirect", @"html", @"invalid"]) {
+        for (NSString *key in @[@"upload", @"duplicate", @"already", @"existing", @"fresh", @"failed", @"mismatch",
+                                @"nocreate", @"uploadonly", @"rejected", @"redirect", @"html", @"invalid"]) {
             Check(![ApolloImmich.settings updateServer:ApolloImmich.settings.server key:key], @"change key");
             NSString *error = Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadFile:file completion:finish]; });
-            Check((error == nil) == [@[@"upload", @"duplicate"] containsObject:key], key);
+            Check((error == nil) == [@[@"upload", @"duplicate", @"already", @"existing", @"fresh"] containsObject:key], key);
+            if ([@[@"failed", @"mismatch"] containsObject:key])
+                Check([error containsString:@"In Immich"], @"album membership unconfirmed");
         }
         [NSFileManager.defaultManager removeItemAtURL:file error:nil];
         Check(Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadFile:file completion:finish]; }) != nil, @"missing file");
@@ -69,6 +77,23 @@ int main(int argc, const char *argv[]) {
         Check([png writeToURL:original atomically:YES], @"extensionless image fixture");
         Check(!Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadFile:original completion:finish]; }), @"identify by content");
         [NSFileManager.defaultManager removeItemAtURL:original error:nil];
+        NSData *gif = [[NSData alloc] initWithBase64EncodedString:
+            @"R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" options:0];
+        Check(!Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadImageData:gif completion:finish]; }), @"original GIF");
+        NSURL *mov = [original URLByAppendingPathExtension:@"mov"];
+        Check([video writeToURL:mov atomically:YES], @"MOV fixture");
+        Check(!Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadFile:mov completion:finish]; }), @"native MOV");
+        [NSFileManager.defaultManager removeItemAtURL:mov error:nil];
+        Check(!TestKey(@"concurrent"), @"concurrent saves");
+        Check(!Run(^(void (^finish)(NSString *)) {
+            __block int count = 0;
+            for (int i = 0; i < 2; i++) {
+                [ApolloImmich.settings uploadImageData:png completion:^(NSString *error) {
+                    Check(!error, @"concurrent upload");
+                    if (++count == 2) finish(nil);
+                }];
+            }
+        }), @"one album created");
         Check(Run(^(void (^finish)(NSString *)) { [ApolloImmich.settings uploadImageData:NSData.data completion:finish]; }) != nil,
               @"reject empty image");
         Check(![ApolloImmich.settings updateServer:ApolloImmich.settings.server key:@""] && !ApolloImmich.settings.configured,

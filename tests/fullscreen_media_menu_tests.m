@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/message.h>
 
 // Only UIKit containers/presentation are doubled. The shipping menu builder,
@@ -94,6 +95,16 @@ static void Select(UIMenu *menu, NSUInteger index) {
 }
 int main(void) {
     @autoreleasepool {
+        UIImage *preview = [UIImage new];
+        NSURL *link = [NSURL URLWithString:@"https://example.org/image.png"];
+        Check(!ApolloShareMediaItem(@[link], NO), @"sharing a link is not a media save");
+        Check(!ApolloShareMediaItem(@[[NSURL fileURLWithPath:@"/theme.json"]], NO), @"skip unrelated files");
+        Check(ApolloShareMediaItem(@[preview, link], NO) == preview, @"share as image with link");
+        for (NSString *name in @[@"Video.mov", @"Image.gif", @"share.mp4", @"original.webp", @"image.heic"]) {
+            NSURL *file = [NSURL fileURLWithPath:name];
+            Check(ApolloShareMediaItem(@[preview, file, link], YES) == file, name);
+            Check(ApolloShareMediaItem(@[link, file], NO) == file, name);
+        }
         UIViewController *owner = [UIViewController new];
         owner.viewIfLoaded = [UIView new]; owner.viewIfLoaded.window = [NSObject new];
         ApolloFullScreenImageMenu *album = Context(owner, YES);

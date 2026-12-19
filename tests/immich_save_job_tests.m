@@ -68,19 +68,24 @@ int main(void) {
         ApolloSaveAllMediaItem *video = Item(@"muxed", YES);
         ApolloSaveAllMedia(@[image], nil);
         assert(WaitForJob().savedCount == 1 && photosChecks == 1 && photosWrites == 1);
-        destination.configured = YES;
-        ApolloSaveMediaToPhotos(video, nil);
+        ApolloSaveAllMedia(@[video], nil);
         assert(WaitForJob().savedCount == 1 && photosChecks == 2 && photosWrites == 2);
+        destination.configured = YES;
+        ApolloSaveAllMedia(@[video], nil);
+        assert(WaitForJob().savedCount == 1 && [uploads.lastObject isEqual:@"muxed.mp4"]);
+        ApolloSaveAllMedia(@[Item(@"single.gif", NO)], nil);
+        assert(WaitForJob().savedCount == 1 && [uploads.lastObject isEqual:@"single.gif"]);
+        [uploads removeAllObjects];
         ApolloSaveAllMedia(@[image, video, Item(@"fail.png", NO), Item(@"last.gif", NO)], nil);
         destination = [ApolloImmich new];  // Later changes must not reroute the batch.
         ApolloSaveAllMediaJob *job = WaitForJob();
         assert(job.savedCount == 3 && job.failedCount == 1 && [job.uploadError isEqual:@"Rejected"]);
         assert(([uploads isEqual:@[@"image.jpg", @"muxed.mp4", @"fail.png", @"last.gif"]]));
-        assert(photosChecks == 2 && photosWrites == 2 && exported == 2 && cleaned == 3);
+        assert(photosChecks == 2 && photosWrites == 2 && exported == 3 && cleaned == 4);
         destination.configured = YES;
         ApolloSaveAllMedia(@[image, video], nil);
         sApolloSaveAllMediaJob.cancelled = YES;
-        assert(WaitForJob().savedCount == 1 && exported == 2 && cleaned == 4);
+        assert(WaitForJob().savedCount == 1 && exported == 3 && cleaned == 5);
         puts("Immich save job: routing, partial failure, snapshot and cancellation passed");
     }
 }

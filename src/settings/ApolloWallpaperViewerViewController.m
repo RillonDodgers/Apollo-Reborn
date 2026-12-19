@@ -1,6 +1,7 @@
 #import "settings/ApolloWallpaperViewerViewController.h"
 
 #import "ApolloCommon.h"
+#import "ApolloImmich.h"
 #import "ApolloMemoryDiagnostics.h"
 #import <Photos/Photos.h>
 
@@ -1071,6 +1072,16 @@ static NSMutableDictionary<NSURL *, ApolloWallpaperLoadToken *> *ApolloWallpaper
     if (data.length == 0 || index < 0 || index >= self.items.count) return;
     ApolloWallpaperItem *item = self.items[index];
     __weak typeof(self) weakSelf = self;
+    ApolloImmich *immich = ApolloImmich.settings;
+    if (immich.configured) {
+        [immich uploadImageData:data completion:^(NSString *message) {
+            NSError *error = message ? [NSError errorWithDomain:@"ApolloWallpapers" code:2
+                userInfo:@{NSLocalizedDescriptionKey: message}] : nil;
+            [weakSelf finishSavingAtIndex:index error:error];
+            if (message) [weakSelf showResultTitle:@"Couldn’t Save to Immich" message:message];
+        }];
+        return;
+    }
     void (^performSave)(void) = ^{
         [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
             PHAssetCreationRequest *request = [PHAssetCreationRequest creationRequestForAsset];

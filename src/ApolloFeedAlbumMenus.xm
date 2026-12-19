@@ -374,7 +374,7 @@ static void ApolloFeedAlbumImageData(ApolloFeedAlbumMenuContext *context, BOOL s
                 ApolloShowToastWithStyle(@"Couldn't Share Image", @"Check available storage and try again.", ApolloToastStyleError, nil);
                 return;
             }
-            UIActivityViewController *sheet = ApolloImageShareSheet(@[url]);
+            UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
             objc_setAssociatedObject(sheet, &kApolloFeedAlbumShareFile, file, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             UIView *anchor = context.sourceView.window ? context.sourceView : owner.view;
             sheet.popoverPresentationController.sourceView = anchor;
@@ -481,8 +481,7 @@ static UIMenu *ApolloFeedAlbumMenu(ApolloFeedAlbumMenuContext *context) {
             }
             ApolloSaveAllMediaItem *original = items[live.index];
             if (!gifCopy) {
-                if (video || gif) ApolloSaveMediaToPhotos(original, live.presenter);
-                else ApolloSaveAllMedia(@[original], live.presenter);
+                ApolloSaveAllMedia(@[original], live.presenter);
                 return;
             }
             // Ask the GIF's site whether it still has it before saving. The
@@ -500,7 +499,7 @@ static UIMenu *ApolloFeedAlbumMenu(ApolloFeedAlbumMenuContext *context) {
                     if (!presenter.viewIfLoaded.window) return;
                     if (!served) ApolloLog(@"[FeedAlbumMenu] original GIF unavailable; saving Reddit's copy");
                     ApolloSaveAllMediaItem *target = served ? original : [[ApolloSaveAllMediaItem alloc] initWithURL:gifCopy isVideo:NO];
-                    ApolloSaveMediaToPhotos(target, presenter);
+                    ApolloSaveAllMedia(@[target], presenter);
                 });
             }] resume];
         });

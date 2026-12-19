@@ -2394,7 +2394,7 @@ extern "C" void ApolloHiddenMediaAssignThumbnail(void *, NSInteger, const void *
             [owner apollo_showToast:@"Nothing to share"];
             return;
         }
-        UIActivityViewController *activity = ApolloImageShareSheet(@[fileURL]);
+        UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:@[fileURL] applicationActivities:nil];
         UIPopoverPresentationController *popover = activity.popoverPresentationController;
         if (popover) {
             popover.sourceView = sourceView ?: owner.view;
@@ -3014,9 +3014,8 @@ static BOOL ApolloPresentOrResolveImageChestAlbumURL(NSURL *url, UIView *sourceV
         UIAction *save = ApolloInlineImageMenuAction(video ? @"Save Video" : @"Save Image", @"square.and.arrow.down", context, ^{
             ApolloInlineImageMenuContext *selection = weakContext;
             if (selection.URL && selection.presenter.viewIfLoaded.window) {
-                ApolloSaveAllMediaItem *item = [[ApolloSaveAllMediaItem alloc] initWithURL:selection.URL isVideo:video];
-                if (video) ApolloSaveMediaToPhotos(item, selection.presenter);
-                else ApolloSaveAllMedia(@[item], selection.presenter);
+                ApolloSaveAllMedia(@[[[ApolloSaveAllMediaItem alloc] initWithURL:selection.URL isVideo:video]],
+                                   selection.presenter);
             }
         });
         UIAction *share = ApolloInlineImageMenuAction(@"Share", @"square.and.arrow.up", context, ^{

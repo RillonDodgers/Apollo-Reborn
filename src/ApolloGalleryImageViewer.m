@@ -7,6 +7,7 @@
 #import "ApolloDeviceGeometry.h"
 #import "ApolloGalleryVideoExport.h"
 #import "ApolloSaveAllMedia.h"
+#import "ApolloImmich.h"
 #import "ApolloGalleryMediaActions.h"
 #import "ApolloNativeActionMenus.h"
 
@@ -2598,6 +2599,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (!source) return;
 
     __weak typeof(self) weakSelf = self;
+    if (ApolloImmich.settings.configured) {
+        ApolloSaveAllMedia(@[[[ApolloSaveAllMediaItem alloc] initWithURL:source isVideo:YES]], self);
+        return;
+    }
     ApolloGallerySaveVideoToPhotos(source, ^(NSString *text) {
         [weakSelf apollo_showToast:text];
     }, ^(BOOL success, NSString *message) {
@@ -2635,7 +2640,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)apollo_presentActivityWithItems:(NSArray *)activityItems fromView:(UIView *)sourceView {
-    UIActivityViewController *activity = ApolloImageShareSheet(activityItems);
+    UIActivityViewController *activity = [[UIActivityViewController alloc] initWithActivityItems:activityItems
+                                                                           applicationActivities:nil];
     UIPopoverPresentationController *popover = activity.popoverPresentationController;
     if (popover) {
         popover.sourceView = sourceView ?: self.view;

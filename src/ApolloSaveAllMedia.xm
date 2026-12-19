@@ -524,7 +524,8 @@ static void ApolloSaveAllMediaRemoveFile(NSURL *fileURL) {
 
 @end
 
-static void ApolloStartMediaSave(NSArray<ApolloSaveAllMediaItem *> *items, UIViewController *presenter, ApolloImmich *immich) {
+void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items, UIViewController *presenter) {
+    ApolloImmich *settings = ApolloImmich.settings;
     NSArray<ApolloSaveAllMediaItem *> *snapshot = [items copy];
     ApolloSaveAllMediaOnMain(^{
         if (sApolloSaveAllMediaJob) {
@@ -538,20 +539,11 @@ static void ApolloStartMediaSave(NSArray<ApolloSaveAllMediaItem *> *items, UIVie
         }
         ApolloSaveAllMediaJob *job = [[ApolloSaveAllMediaJob alloc] init];
         job.items = snapshot;
-        job.immich = immich;
+        job.immich = settings.configured ? settings : nil;
         job.presenter = presenter;
         sApolloSaveAllMediaJob = job;
         [job start];
     });
-}
-
-void ApolloSaveMediaToPhotos(ApolloSaveAllMediaItem *item, UIViewController *presenter) {
-    ApolloStartMediaSave(@[item], presenter, nil);
-}
-
-void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items, UIViewController *presenter) {
-    ApolloImmich *settings = ApolloImmich.settings;
-    ApolloStartMediaSave(items, presenter, settings.configured ? settings : nil);
 }
 
 BOOL ApolloSaveImageToImmich(id image) {

@@ -11,8 +11,9 @@ def between(a, b):
 pathlib.Path(sys.argv[2]).write_text(
     between('@interface ApolloFullScreenImageMenu', 'static UIViewController *ApolloFullScreenCurrentViewer') +
     between('static UIAction *ApolloFullScreenImageAction', 'static void ApolloFullScreenShowShareMenu(ApolloFullScreenImageMenu *context) {') +
-    between('static UIMenu *ApolloFullScreenWithoutSharing', '%hook _TtC6Apollo23MediaPageViewController'))
+    between('static UIMenu *ApolloFullScreenWithoutSharing', '%hook _TtC6Apollo23MediaPageViewController') +
+    between('static id ApolloShareMediaItem(', '// A distinct type prevents'))
 PY
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
-    -I "$build" "$root/tests/fullscreen_media_menu_tests.m" -framework Foundation -o "$build/test"
+    -I "$build" "$root/tests/fullscreen_media_menu_tests.m" -framework Foundation -framework UniformTypeIdentifiers -o "$build/test"
 "$build/test"

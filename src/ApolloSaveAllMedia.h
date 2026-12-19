@@ -18,14 +18,8 @@ __BEGIN_DECLS
 void ApolloSaveAllMedia(NSArray<ApolloSaveAllMediaItem *> *items,
                         UIViewController *presenter);
 
-// Standalone Save Video, Download Video and Save GIF retain their destination.
-void ApolloSaveMediaToPhotos(ApolloSaveAllMediaItem *item, UIViewController *presenter);
-
 // For viewers that already have the image. Returns NO for the normal Photos path.
 BOOL ApolloSaveImageToImmich(id image);
-
-// Image-only share sheets created by the tweak.
-UIActivityViewController *ApolloImageShareSheet(NSArray *items);
 
 __END_DECLS
 

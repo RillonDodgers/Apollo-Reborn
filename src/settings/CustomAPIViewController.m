@@ -1671,12 +1671,12 @@ typedef NS_ENUM(NSInteger, Tag) {
             weakSelf.testingImmich = NO;
             ApolloImmich *current = ApolloImmich.settings;
             if (![current.server isEqual:settings.server] || ![current.key isEqual:settings.key]) return;
-            if (error) ApolloShowToastWithStyle(@"Immich Test Failed", error, ApolloToastStyleError, nil);
+            if (error) [weakSelf showAlertWithTitle:@"Immich Test Failed" message:error];
             else ApolloShowToast(@"Connected to Immich");
         }];
     }];
     return [ApolloSettingsSection sectionWithTitle:@"Immich"
-        footer:@"With both fields set, Save Image and Save All Media use Immich. Use HTTPS and a key with asset.upload permission. HTTP sends the key and media unencrypted. Clear the key to use Photos. Changing servers clears it automatically."
+        footer:@"Media saves go to a private Apollo album in Immich. Allow asset.upload, album.read and albumAsset.create, plus album.create to create the album. Use HTTPS. HTTP sends the key and media unencrypted. Clear the key to use Photos. Changing servers clears it automatically."
         rows:@[server, key, test]];
 }
 
